@@ -12,8 +12,8 @@
 //! `?host=parent` (inside an `<iframe>`) talks to a same-origin parent page instead: it sends the
 //! document to open and stores what WordCraft saves (`host`). A page can also host WordCraft in
 //! its own document (no iframe) with `data-host="page"` on the canvas, talking over DOM
-//! `CustomEvent`s on the canvas. `&author=` names the user for comments and tracked changes in
-//! either host mode. `?readonly=1` (or `data-readonly` on the canvas) opens documents view only:
+//! `CustomEvent`s on the canvas. `&author=` (or `data-author` on the canvas) names the user for
+//! comments and tracked changes in either host mode. `?readonly=1` (or `data-readonly` on the canvas) opens documents view only:
 //! no editing command, Save, Save As or export runs (`host`).
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
