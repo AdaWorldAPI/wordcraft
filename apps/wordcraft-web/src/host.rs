@@ -28,7 +28,9 @@
 //!
 //! In both host modes the host sends the document to edit, so no sample opens, saves are handed
 //! to the host rather than downloaded, the host guards leaving the page, and `?author=` names the
-//! user for comments and tracked changes.
+//! user for comments and tracked changes. In page mode the URL is the host page's own, so the page
+//! names the user with `data-author` on the canvas instead, which keeps the name out of addresses
+//! and logs ([`author_requested`]).
 //!
 //! View only: `?readonly=1` on the URL, or `data-readonly` on the canvas (page mode, where the URL
 //! is the host page's), opens the document to read, not to change ([`view_only_requested`]). Every
@@ -58,7 +60,7 @@ const DEFAULT_NAME: &str = "Document.docx";
 /// The largest document taken from the host page, refused before it is copied.
 const MAX_OPEN_BYTES: u64 = 512 << 20;
 
-/// The longest user name taken from `?author=`.
+/// The longest user name taken from `data-author` or `?author=`.
 const MAX_AUTHOR_CHARS: usize = 200;
 
 thread_local! {
@@ -79,6 +81,11 @@ pub struct Bridge {
 pub fn view_only_requested(canvas: &web_sys::HtmlCanvasElement, query: &str) -> bool {
     let from_url = web_sys::UrlSearchParams::new_with_str(query).ok().and_then(|q| q.get("readonly")).is_some_and(|v| is_on(&v));
     from_url || canvas.get_attribute("data-readonly").is_some_and(|v| is_on(&v))
+}
+
+/// The host's name for the user: `data-author` on the canvas, else `?author=` on the URL.
+pub fn author_requested(canvas: &web_sys::HtmlCanvasElement, query: &str) -> Option<String> {
+    canvas.get_attribute("data-author").or_else(|| web_sys::UrlSearchParams::new_with_str(query).ok()?.get("author"))
 }
 
 /// A flag's value turns it on unless it says off.
@@ -104,7 +111,7 @@ impl Bridge {
         services.on_dirty = Some(Box::new(move |dirty: bool| host.post_dirty(dirty)));
     }
 
-    /// `?author=`: the host's name for the user signs comments and tracked changes.
+    /// `data-author` or `?author=`: the host's name for the user signs comments and tracked changes.
     pub fn set_author(app: &mut WordApp, author: &str) {
         let author: String = author.trim().chars().take(MAX_AUTHOR_CHARS).collect();
         if !author.is_empty() {

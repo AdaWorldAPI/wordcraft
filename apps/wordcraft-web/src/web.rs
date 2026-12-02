@@ -43,6 +43,7 @@ pub fn start() {
         // on the canvas (`host`). The host guards leaving the page, so this one doesn't.
         // View only (`?readonly=1`, `data-readonly`): no editing command or save runs (`host`).
         let view_only = crate::host::view_only_requested(&canvas, &query());
+        let host_author = crate::host::author_requested(&canvas, &query());
         let bridge = crate::host::Bridge::detect(&canvas, view_only);
         let app_bridge = bridge.clone();
         let dirty = Rc::new(Cell::new(false));
@@ -148,10 +149,10 @@ pub fn start() {
                     // browser's own preference, which a visit outside the host would restore.
                     let mut author = None;
                     if app_bridge.is_some()
-                        && let Some(name) = query_param("author")
+                        && let Some(name) = &host_author
                     {
                         let own = app.session.author.clone();
-                        crate::host::Bridge::set_author(&mut app, &name);
+                        crate::host::Bridge::set_author(&mut app, name);
                         author = crate::prefs::HostAuthor::new(&app.session.author, &own);
                     }
                     Ok(Box::new(WebShell { app, sender, messages, settings, author }))
@@ -176,10 +177,6 @@ pub fn start() {
 
 fn query() -> String {
     web_sys::window().and_then(|w| w.location().search().ok()).unwrap_or_default()
-}
-
-fn query_param(key: &str) -> Option<String> {
-    web_sys::UrlSearchParams::new_with_str(&query()).ok()?.get(key)
 }
 
 /// A wake that asks `ctx` for a frame; callable from any task.
