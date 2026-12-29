@@ -45,7 +45,10 @@ pub fn start() {
         // own stays the normal app with downloads. `data-host="page"` on the canvas opts a page
         // in instead: it runs WordCraft in its own document and talks over DOM `CustomEvent`s
         // on the canvas (`host`). The host guards leaving the page, so this one doesn't.
-        let bridge = crate::host::Bridge::detect(&canvas);
+        // View only (`?readonly=1`, `data-readonly`): no editing command or save runs (`host`).
+        let view_only = crate::host::view_only_requested(&canvas, &query());
+        let host_author = crate::host::author_requested(&canvas, &query());
+        let bridge = crate::host::Bridge::detect(&canvas, view_only);
         let app_bridge = bridge.clone();
         let dirty = Rc::new(Cell::new(false));
         let mut options = eframe::WebOptions::default();
@@ -133,6 +136,10 @@ pub fn start() {
                     let mut app =
                         WordApp::new(session, services).with_host(host).with_settings(settings.clone()).with_control(ControlChannel::new(requests));
                     app.autosave = false;
+                    if view_only {
+                        app.session.view_only = true;
+                        app.status(wordcraft_ui_egui::i18n::t(wordcraft_engine::cmd::view_only::REASON).to_string());
+                    }
                     app.tell_about_font_downloads();
                     // The first blank document, like every other: the Normal template's formatting
                     // (#4237), on the paper of the region chosen in File › Options, else the
@@ -149,10 +156,10 @@ pub fn start() {
                     // browser's own preference, which a visit outside the host would restore.
                     let mut author = None;
                     if app_bridge.is_some()
-                        && let Some(name) = query_param("author")
+                        && let Some(name) = &host_author
                     {
                         let own = app.session.author.clone();
-                        crate::host::Bridge::set_author(&mut app, &name);
+                        crate::host::Bridge::set_author(&mut app, name);
                         author = crate::prefs::HostAuthor::new(&app.session.author, &own);
                     }
                     Ok(Box::new(WebShell { app, sender, messages, settings, author }))
@@ -177,10 +184,6 @@ pub fn start() {
 
 fn query() -> String {
     web_sys::window().and_then(|w| w.location().search().ok()).unwrap_or_default()
-}
-
-fn query_param(key: &str) -> Option<String> {
-    web_sys::UrlSearchParams::new_with_str(&query()).ok()?.get(key)
 }
 
 /// A wake that asks `ctx` for a frame; callable from any task.
