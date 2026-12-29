@@ -35,10 +35,15 @@ pub const WRITES: &[&str] = &[
     "mailings.finish",
 ];
 
+/// The commands that move through the undo history. They are registered as not mutating (they
+/// restore a snapshot instead of running another command), but each changes the document when
+/// there is history to move through, for example edits made before view only was turned on.
+pub const HISTORY: &[&str] = &["edit.undo", "edit.undoTo", "edit.redo"];
+
 /// Why `id` (which `mutates` or not) can't run in `s`: [`REASON`] in a view-only session for a
 /// command that changes a document or writes a file, else `None`.
 pub fn refusal(s: &Session, id: &str, mutates: bool) -> Option<&'static str> {
-    (s.view_only && (mutates || WRITES.contains(&id))).then_some(REASON)
+    (s.view_only && (mutates || WRITES.contains(&id) || HISTORY.contains(&id))).then_some(REASON)
 }
 
 impl Session {
@@ -157,6 +162,28 @@ mod tests {
         }
         assert!(!s.clipboard_text.is_empty(), "Copy copied the selection");
         assert!(s.view.zoom > zoom, "Zoom zoomed");
+    }
+
+    /// Undo and redo don't move through edits made before view only was turned on: each is
+    /// refused, and the edit stays. The same session without view only undoes it.
+    #[test]
+    fn undo_and_redo_are_refused_over_earlier_edits() {
+        let mut s = viewing();
+        s.view_only = false;
+        s.run("text.insert", &json!({"text": "kept "})).unwrap();
+        let edited = s.doc.clone();
+        assert!(s.can_undo(), "the edit made history to undo");
+        s.view_only = true;
+        for (id, params) in [("edit.undo", json!({})), ("edit.undoTo", json!({"count": 1})), ("edit.redo", json!({}))] {
+            assert!(refused(&s.run(id, &params)), "{id} ran in a view-only session");
+            assert_eq!(s.why_disabled(id), Some(REASON), "{id} is not greyed out");
+            assert!(s.doc.same_content(&edited), "{id} changed the document");
+        }
+        for id in super::HISTORY {
+            assert!(s.registry.get(id).is_some(), "{id} is not a command");
+        }
+        s.view_only = false;
+        assert!(s.run("edit.undo", &json!({})).is_ok() && !s.doc.same_content(&edited), "without view only Undo undoes");
     }
 
     /// The same session with view only off edits as usual: the refusal comes from the flag.
